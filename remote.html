@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#07080a">
+<title>Judgment Day Remote</title>
+<style>
+  :root { --red: #ff4a4a; --ink: #07080a; --panel: #121419; --line: #2a2e36; --soft: #9aa4ae; --hi: #f2f4f6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--ink); color: var(--hi); font-family: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif; }
+  body { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); min-height: 100vh; display: flex; flex-direction: column; gap: 10px; user-select: none; -webkit-user-select: none; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 2px; color: var(--soft); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; }
+  .dot.on { background: #3ddc84; }
+  .dot.off { background: var(--red); }
+  .now { border: 2px solid var(--red); padding: 10px 12px; }
+  .now .n { font-size: 12px; letter-spacing: 2px; color: var(--red); }
+  .now .t { font-size: 24px; font-weight: 700; letter-spacing: 1px; margin-top: 2px; line-height: 1.1; }
+  .now .nx { font-size: 12px; color: var(--soft); margin-top: 6px; letter-spacing: 1px; }
+  .warn { background: var(--red); color: var(--ink); padding: 8px 12px; font-size: 13px; letter-spacing: 1px; font-weight: 700; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: var(--hi); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0; min-height: 52px; font-size: 15px; letter-spacing: 1.5px; font-weight: 700; touch-action: manipulation; }
+  button:active, button.flash { background: var(--red); color: var(--ink); border-color: var(--red); }
+  .row { display: grid; gap: 8px; }
+  .r2 { grid-template-columns: 1fr 2fr; }
+  .r3 { grid-template-columns: repeat(3, 1fr); }
+  .big { min-height: 96px; font-size: 22px; }
+  .act { min-height: 84px; font-size: 20px; background: #2a0f10; border-color: var(--red); color: var(--red); }
+  .label { font-size: 11px; letter-spacing: 2px; color: var(--soft); margin-top: 4px; }
+  .squads { grid-template-columns: repeat(2, 1fr); }
+  .squads button { text-align: left; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; min-height: 48px; }
+  .squads button .p { font-size: 20px; color: var(--red); }
+  .namef { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .namef .ci { color: var(--red); font-size: 20px; width: 18px; }
+  .namef input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 10px; background: #0b0d10; color: inherit; border: 1px solid #333; }
+  .namef button { min-height: 44px; padding: 0 14px; }
+  .namef.busy { opacity: 0.5; }
+  .squads button.sel { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+  .squads button.sel:active .p { color: var(--ink); }
+  .pm { grid-template-columns: 1fr 1fr; }
+  .pm button { min-height: 64px; font-size: 26px; }
+  .spacer { flex: 1; }
+  .answer-box { border: 1px dashed var(--red); padding: 8px 12px; font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+  .say { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .say input { font: inherit; font-size: 16px; color: var(--hi); background: var(--panel); border: 1px solid var(--red); border-radius: 6px; padding: 0 12px; min-height: 52px; min-width: 0; }
+  .say button { padding: 0 18px; background: #2a0f10; border-color: var(--red); color: var(--red); }
+  .say.busy button { opacity: 0.5; }
+  .quips { grid-template-columns: repeat(2, 1fr); }
+  .quips button { font-size: 12px; letter-spacing: 0.5px; font-weight: 600; text-align: left; padding: 6px 10px; min-height: 48px; line-height: 1.2; }
+  .scriptbtn { min-height: 44px; font-size: 14px; border-color: var(--red); color: var(--red); }
+  #script { position: fixed; inset: 0; background: var(--ink); z-index: 20; display: flex; flex-direction: column; }
+  #script .bar { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  #script .bar button { flex: 1; min-height: 48px; }
+  #script .bar .close { flex: 0 0 auto; padding: 0 16px; border-color: var(--red); color: var(--red); }
+  #script .body { flex: 1; overflow-y: auto; padding: 14px 16px 40px; font-size: 21px; line-height: 1.45; -webkit-overflow-scrolling: touch; }
+  #script .body h3 { color: var(--red); font-size: 15px; letter-spacing: 2px; margin: 22px 0 6px; }
+  #script .body p { margin: 0 0 14px; white-space: pre-wrap; }
+  .answer-box span { display: block; font-size: 10px; letter-spacing: 2px; color: var(--soft); font-weight: 400; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+  <div class="top"><span><span class="dot" id="dot"></span><span id="conn">CONNECTING…</span></span><span>JUDGMENT DAY // REMOTE</span></div>
+  <div class="warn hidden" id="warn"></div>
+
+  <div class="now">
+    <div class="n" id="num">SCREEN –/–</div>
+    <div class="t" id="title">…</div>
+    <div class="nx" id="next"></div>
+  </div>
+
+  <button class="scriptbtn" id="scriptOpen">SCRIPT</button>
+
+  <div class="row r2">
+    <button class="big" data-k="ArrowLeft">◀ BACK</button>
+    <button class="big" data-k="ArrowRight">NEXT ▶</button>
+  </div>
+  <button class="act" id="act" data-k="Enter">ACTION</button>
+
+  <div id="ctx"></div>
+
+  <div class="spacer"></div>
+  <div class="label">ANY SCREEN</div>
+  <div class="row r3">
+    <button data-k="KeyL">LOCK ON</button>
+    <button data-k="Escape">DROP LOCK</button>
+    <button data-k="KeyV">REPLAY VOICE</button>
+    <button data-k="KeyP">PHOTO</button>
+    <button data-k="KeyM" id="mute">MUTE</button>
+    <button data-k="KeyG">FACE GRID</button>
+  </div>
+
+  <div class="label">SKYNET SAYS: TYPE ANYTHING</div>
+  <form id="sayf" class="say">
+    <input id="sayt" maxlength="300" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Josh. Your wrapping is a war crime.">
+    <button type="submit" id="sayb">SAY</button>
+  </form>
+  <div class="label">QUIPS</div>
+  <div class="row quips" id="quips"></div>
+
+  <div id="script" class="hidden">
+    <div class="bar"><button data-k="ArrowLeft">◀ BACK</button><button data-k="Enter">ACTION</button><button data-k="ArrowRight">NEXT ▶</button><button class="close" id="scriptClose">✕</button></div>
+    <div class="body" id="scriptBody">Loading…</div>
+  </div>
+
+<script>
+  const T = new URLSearchParams(location.search).get('t') || '';
+  // Host script overlay: re-fetched on every open; keeps its scroll position between opens.
+  (function () {
+    const box = document.getElementById('script'), body = document.getElementById('scriptBody');
+    let lastText = null;
+    const escH = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // # lines = red headings; blank lines split paragraphs; other line breaks are kept.
+    const render = text => {
+      let html = '', para = [];
+      const flush = () => { if (para.length) html += '<p>' + para.map(escH).join('<br>') + '</p>'; para = []; };
+      for (const line of text.replace(/\r/g, '').split('\n')) {
+        if (/^#+\s/.test(line)) { flush(); html += '<h3>' + escH(line.replace(/^#+\s*/, '')) + '</h3>'; }
+        else if (!line.trim()) flush();
+        else para.push(line);
+      }
+      flush();
+      return html;
+    };
+    document.getElementById('scriptOpen').addEventListener('click', () => {
+      box.classList.remove('hidden');
+      fetch('/script?t=' + encodeURIComponent(T), { cache: 'no-store' }).then(r => r.text()).then(text => {
+        if (text !== lastText) { const y = body.scrollTop; body.innerHTML = render(text); body.scrollTop = y; lastText = text; }
+      }).catch(() => { if (lastText === null) body.textContent = 'Could not load the script. Is start.bat running?'; });
+    });
+    document.getElementById('scriptClose').addEventListener('click', () => box.classList.add('hidden'));
+  })();
+  let S = null;
+
+  const ACTION = {
+    lobby: 'BLANK ⇄ CAMERA TEST', timer: 'START / PAUSE TIMER', parade: 'NEXT OPERATIVE', carols: 'REVEAL / NEXT CAROL', photos: 'SHOW / COUNT / REVEAL / NEXT', armory: 'SAY THE LEADER',
+    score: 'RANK / UNRANK', draft: 'CALL NEXT TEAM', unwrap: 'START COUNTDOWN',
+    reveal: 'DECRYPT NEXT TEAM', perk: 'REPLAY PERK REVEAL', xmas: 'REPLAY BAR',
+  };
+
+  function buzz() { if (navigator.vibrate) navigator.vibrate(18); }
+
+  async function send(code, shift) {
+    buzz();
+    try {
+      const r = await fetch('/key?t=' + encodeURIComponent(T) + '&code=' + code + (shift ? '&shift=1' : ''), { method: 'POST' });
+      if (r.status === 403) return lost('Remote expired (the server restarted). Rescan the QR code: press Q on the projector.');
+      const j = await r.json();
+      if (!j.delivered) lost('The projector page isn’t open. Open it on the laptop.');
+    } catch (e) { lost('Can’t reach the laptop. Same Wi-Fi?'); }
+    setTimeout(poll, 120);
+    setTimeout(poll, 450);
+  }
+
+  function lost(msg) {
+    const w = document.getElementById('warn');
+    w.textContent = msg; w.classList.remove('hidden');
+    document.getElementById('dot').className = 'dot off';
+    document.getElementById('conn').textContent = 'NOT CONNECTED';
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch('/state?t=' + encodeURIComponent(T), { cache: 'no-store' });
+      if (r.status === 403) return lost('Remote expired (the server restarted). Rescan the QR code: press Q on the projector.');
+      S = await r.json();
+      render();
+    } catch (e) { lost('Can’t reach the laptop. Same Wi-Fi?'); }
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function render() {
+    const w = document.getElementById('warn');
+    if (!S.connected) { lost('The projector page isn’t open. Open it on the laptop.'); }
+    else if (!S.awake) { w.textContent = 'Sound is off: press any key on the LAPTOP once (browsers need it).'; w.classList.remove('hidden'); }
+    else w.classList.add('hidden');
+    if (S.connected) {
+      document.getElementById('dot').className = 'dot on';
+      document.getElementById('conn').textContent = 'CONNECTED';
+    }
+    document.getElementById('num').textContent = 'SCREEN ' + (S.scene + 1) + '/' + S.total;
+    document.getElementById('title').textContent = S.title || '';
+    document.getElementById('next').textContent = S.next ? 'NEXT: ' + S.next : 'LAST SCREEN';
+    document.getElementById('mute').textContent = S.muted ? 'UNMUTE' : 'MUTE';
+    const act = document.getElementById('act');
+    act.textContent = ACTION[S.type] || 'ACTION (ENTER)';
+    act.classList.toggle('hidden', !ACTION[S.type]);
+
+    let h = '';
+    if (S.type === 'timer') h = '<div class="row r3"><button data-k="KeyR">RESET TIMER</button></div>';
+    if (S.type === 'unwrap') h = '<div class="row r3"><button data-k="KeyR">RESET</button></div>';
+    if (S.type === 'parade') h = '<div class="row r3"><button data-k="Backspace">BACK ONE UNIT</button></div>';
+    if ((S.type === 'carols' || S.type === 'photos') && S.squads) {
+      h = (S.answer ? '<div class="answer-box"><span>ANSWER (ONLY YOU SEE THIS)</span>' + esc(S.answer) + '</div>' : '') +
+        '<div class="label">' + (S.type === 'photos' ? (S.revealed ? 'TAP EVERY TEAM THAT GOT IT (AGAIN = UNDO)' : 'REVEAL FIRST, THEN TAP WHO GOT IT') : S.answer && !S.revealed ? 'TAP THE SQUAD THAT GOT IT' : 'POINTS THIS ROUND') + '</div><div class="row squads">' + S.squads.map((n, i) =>
+        '<button data-k="Digit' + (i + 1) + '" class="' + (i === S.winner || (S.right || []).includes(i) ? 'sel' : '') + '"><span>' + esc(n) + '</span><span class="p">' + S.tally[i] + '</span></button>').join('') +
+        '</div><div class="row r3"><button data-k="Backspace">UNDO POINT</button>' + (S.type === 'carols' ? '<button data-k="KeyV">REPEAT CLUE</button>' : '') + '</div>';
+    }
+    if (S.type === 'squads' && S.squads) {
+      h = '<div class="label">NAME EACH TEAM (SECRET UNTIL THE REVEAL)</div>' + S.squads.map((n, i) =>
+        '<form class="namef" data-i="' + i + '"><span class="ci">' + (i + 1) + '</span><input maxlength="24" autocomplete="off" autocapitalize="characters" enterkeyhint="done" placeholder="' + esc(n) + '"><button>SET</button></form>').join('');
+    }
+    if (S.type === 'draft') h = '<div class="row r3"><button data-k="Backspace">BACK ONE TEAM</button></div>';
+    if (S.type === 'score' && S.squads) {
+      h = '<div class="label">TAP A SQUAD, THEN − / +</div><div class="row squads">' + S.squads.map((n, i) =>
+        '<button data-k="Digit' + (i + 1) + '" class="' + (i === S.sel && !S.ranked ? 'sel' : '') + '"><span>' + esc(n) + '</span><span class="p">' + S.scores[i] + '</span></button>').join('') +
+        '</div><div class="row pm"><button data-k="ArrowDown">−1</button><button data-k="ArrowUp">+1</button></div>';
+    }
+    const ctx = document.getElementById('ctx');
+    if (ctx.dataset.h !== h) { ctx.innerHTML = h; ctx.dataset.h = h; }
+    const qh = (S.quips || []).map(q => '<button data-q="' + esc(q[0]) + '">' + esc(q[1]) + '</button>').join('');
+    const qe = document.getElementById('quips');
+    if (qe.dataset.h !== qh) { qe.innerHTML = qh; qe.dataset.h = qh; }
+  }
+
+  async function voicePost(url, body) {
+    buzz();
+    try {
+      const r = await fetch(url, { method: 'POST', body: body || '' });
+      if (r.status === 403) return lost('Remote expired (the server restarted). Rescan the QR code: press Q on the projector.');
+      if (r.status === 500) return lost('The laptop couldn’t make the voice (Windows speech missing?).');
+      const j = await r.json();
+      if (!j.delivered) lost('The projector page isn’t open. Open it on the laptop.');
+      return r.ok;
+    } catch (e) { lost('Can’t reach the laptop. Same Wi-Fi?'); }
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k], button[data-q]');
+    if (!b) return;
+    b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 120);
+    if (b.dataset.q) voicePost('/quip?t=' + encodeURIComponent(T) + '&id=' + encodeURIComponent(b.dataset.q));
+    else send(b.dataset.k);
+  });
+
+  // Cell names: forms live in #ctx (re-rendered only when the names change; placeholders = current names).
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest && e.target.closest('form.namef');
+    if (!f) return;
+    e.preventDefault();
+    const inp = f.querySelector('input');
+    const text = inp.value.trim();
+    if (!text || f.classList.contains('busy')) return;
+    f.classList.add('busy');
+    const ok = await voicePost('/name?t=' + encodeURIComponent(T) + '&i=' + f.dataset.i, text);
+    f.classList.remove('busy');
+    if (ok) { inp.value = ''; inp.blur(); setTimeout(poll, 150); }
+  });
+
+  document.getElementById('sayf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget, inp = document.getElementById('sayt');
+    const text = inp.value.trim();
+    if (!text || f.classList.contains('busy')) return;
+    f.classList.add('busy');
+    const ok = await voicePost('/say?t=' + encodeURIComponent(T), text);
+    f.classList.remove('busy');
+    if (ok) inp.value = '';
+  });
+
+  poll();
+  setInterval(poll, 1000);
+  // Keep the phone awake while it's the remote, where supported.
+  if (navigator.wakeLock) {
+    const lock = () => navigator.wakeLock.request('screen').catch(() => {});
+    lock();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lock(); });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Guests' baby photos stay local (public repo). Stock decoys from Pexels are fine.
+photos/*
+!photos/decoys/
+photos/decoys/*
+!photos/decoys/pexels-*
+# old voice takes
+voice/.old/
+node_modules/

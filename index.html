@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Judgment Day</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="hud"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="flash"></div>
+<div id="stage"></div>
+<div id="status"></div>
+<div id="wake">PRESS ANY KEY ON THIS LAPTOP TO ARM SKYNET (sound needs one key press) · Q = PHONE REMOTE</div>
+<div id="qr" class="hidden"></div>
+<div id="setup" class="hidden"></div>
+<div id="help" class="hidden">
+  <div class="eyebrow">HOST CONTROLS // H OR ESC TO CLOSE</div>
+  <div id="help-list"></div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/state.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/voice.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/scenes.js"></script>
+<script src="src/input.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="src/remote.js"></script>
+<script src="src/setup.js"></script>
+<script src="src/main.js"></script>
+<script type="module" src="src/tracker.js"></script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Judgment Day Recorder</title>
+<style>
+  :root { --red: #ff4a4a; --ink: #07080a; --panel: #121419; --line: #2a2e36; --soft: #9aa4ae; --hi: #f2f4f6; --mine: #3ddc84; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--hi); font-family: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif; }
+  body { padding: 16px 20px 80px; max-width: 1100px; margin: 0 auto; }
+  header { position: sticky; top: 0; background: var(--ink); padding: 8px 0 12px; z-index: 2; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 3px; color: var(--red); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; letter-spacing: 1px; color: var(--soft); }
+  .keys b { color: var(--hi); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .meter { width: 180px; height: 10px; background: var(--panel); border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--mine); }
+  .meter.hot i { background: var(--red); }
+  button { font: inherit; color: var(--hi); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font-size: 13px; letter-spacing: 1px; font-weight: 700; cursor: pointer; }
+  button:hover { border-color: var(--soft); }
+  button.go { background: #2a0f10; border-color: var(--red); color: var(--red); }
+  label { cursor: pointer; }
+  .warn { background: var(--red); color: var(--ink); padding: 10px 12px; font-weight: 700; margin: 10px 0; }
+  .hidden { display: none !important; }
+  h2 { font-size: 13px; letter-spacing: 3px; color: var(--soft); margin: 26px 0 8px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: var(--panel); }
+  .row.sel { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+  .row.rec { background: #3a0d0f; }
+  .badge { font-size: 11px; letter-spacing: 1.5px; text-align: center; padding: 3px 0; border-radius: 4px; border: 1px solid var(--line); color: var(--soft); }
+  .badge.mine { color: var(--ink); background: var(--mine); border-color: var(--mine); font-weight: 700; }
+  .txt { font-size: 17px; line-height: 1.3; }
+  .txt small { display: block; font-size: 11px; color: var(--soft); letter-spacing: 1px; margin-top: 2px; }
+  .btns { display: flex; gap: 6px; }
+  .btns button { padding: 6px 9px; font-size: 12px; }
+  .status { min-height: 20px; color: var(--hi); }
+</style>
+</head>
+<body>
+<header>
+  <h1>JUDGMENT DAY // RECORD YOUR VOICE</h1>
+  <div class="bar">
+    <button class="go" id="mic">ENABLE MICROPHONE</button>
+    <span class="meter" id="meter"><i></i></span>
+    <span id="count"></span>
+    <label><input type="checkbox" id="todo"> only lines not yet recorded</label>
+  </div>
+  <div class="bar keys">
+    <span><b>↑</b><b>↓</b> pick line</span>
+    <span><b>SPACE</b> record / stop</span>
+    <span><b>ENTER</b> hear yours</span>
+    <span><b>D</b> hear David</span>
+    <span><b>DEL</b> drop yours (back to David)</span>
+  </div>
+  <div class="bar status" id="status">Each take is trimmed and levelled automatically. Lines you skip stay David.</div>
+</header>
+<div class="warn hidden" id="warn"></div>
+<div id="list"></div>
+
+<script src="src/config.js"></script>
+<script src="src/state.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/voice.js"></script>
+<script>
+  // Lines in show order, quips first (they're the ones most worth doing in your own voice).
+  const quipIds = new Set(QUIPS.map(q => q.id));
+  const GROUPS = [
+    ['QUIPS (phone remote)', QUIPS.map(q => q.id)],
+    ['THE SHOW', Object.keys(VOICE_LINES).filter(id => !quipIds.has(id) && !/^c_/.test(id) && !/^(n\d+|sq\d)$/.test(id))],
+    ['CAROL CLUES', Object.keys(VOICE_LINES).filter(id => /^c_/.test(id))],
+    ['SQUAD NAMES + COUNTDOWN', Object.keys(VOICE_LINES).filter(id => /^(n\d+|sq\d)$/.test(id))],
+  ];
+  let mine = new Set(), sel = 0, shown = [];
+  let stream = null, rec = null, recId = null, chunks = [], recTimer = 0, analyser = null;
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const status = t => { $('status').textContent = t; };
+  const warn = t => { $('warn').textContent = t; $('warn').classList.toggle('hidden', !t); };
+
+  async function refresh() {
+    try { mine = new Set((await fetch('/voice-me').then(r => r.json())).ids); } catch (e) { warn('Can’t reach serve.js. Open this through start.bat → localhost:8072/record'); }
+    render();
+  }
+
+  function render() {
+    const only = $('todo').checked;
+    shown = [];
+    let h = '';
+    for (const [name, ids] of GROUPS) {
+      const list = ids.filter(id => !only || !mine.has(id) || id === recId);
+      if (!list.length) continue;
+      h += '<h2>' + name + '</h2>';
+      for (const id of list) {
+        const i = shown.push(id) - 1;
+        h += '<div class="row" data-i="' + i + '"><span class="badge' + (mine.has(id) ? ' mine">YOURS' : '">DAVID') + '</span>' +
+          '<div class="txt">' + esc(VOICE_LINES[id]) + '<small>' + id + '</small></div>' +
+          '<div class="btns"><button data-a="rec">● REC</button><button data-a="mine"' + (mine.has(id) ? '' : ' disabled') + '>▶ YOURS</button>' +
+          '<button data-a="david">▶ DAVID</button>' + (mine.has(id) ? '<button data-a="drop">✕</button>' : '') + '</div></div>';
+      }
+    }
+    $('list').innerHTML = h;
+    const total = Object.keys(VOICE_LINES).length;
+    $('count').textContent = mine.size + ' / ' + total + ' RECORDED BY YOU';
+    sel = Math.min(sel, shown.length - 1);
+    mark();
+  }
+
+  function mark(scroll) {
+    document.querySelectorAll('.row').forEach(r => {
+      const i = +r.dataset.i;
+      r.classList.toggle('sel', i === sel);
+      r.classList.toggle('rec', shown[i] === recId);
+      if (i === sel && scroll) r.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }
+
+  async function enableMic() {
+    Snd.ensure();
+    if (Snd.ctx.state === 'suspended') await Snd.ctx.resume();
+    if (stream) return true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
+    } catch (e) { warn('No microphone: ' + e.message + '. Allow the mic for localhost in the address bar.'); return false; }
+    warn('');
+    analyser = Snd.ctx.createAnalyser(); analyser.fftSize = 1024;
+    Snd.ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    (function tick() {
+      analyser.getFloatTimeDomainData(data);
+      let pk = 0; for (const v of data) pk = Math.max(pk, Math.abs(v));
+      $('meter').firstChild.style.width = Math.min(100, pk * 110) + '%';
+      $('meter').classList.toggle('hot', pk > 0.95);
+      requestAnimationFrame(tick);
+    })();
+    $('mic').textContent = 'MICROPHONE ON'; $('mic').classList.remove('go');
+    return true;
+  }
+
+  async function startRec(id) {
+    if (!(await enableMic())) return;
+    Voice.stop();
+    recId = id; chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => save(id, new Blob(chunks, { type: rec.mimeType }));
+    rec.start();
+    recTimer = setTimeout(stopRec, 30000);
+    status('● RECORDING “' + VOICE_LINES[id] + '”. SPACE to stop.');
+    mark();
+  }
+
+  function stopRec() {
+    clearTimeout(recTimer);
+    if (rec && rec.state === 'recording') rec.stop();
+  }
+
+  // Decode → mono → trim the silence at both ends → peak-normalise → 16-bit WAV.
+  async function save(id, blob) {
+    recId = null; mark();
+    status('Saving…');
+    let buf;
+    try { buf = await Snd.ctx.decodeAudioData(await blob.arrayBuffer()); } catch (e) { status('Couldn’t read that take (' + e.message + '). Try again.'); return; }
+    const sr = buf.sampleRate, n = buf.length;
+    const x = new Float32Array(n);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
+    const win = Math.round(sr * 0.01), rms = [];
+    let top = 0;
+    for (let i = 0; i < n; i += win) {
+      let s = 0; const e = Math.min(n, i + win);
+      for (let j = i; j < e; j++) s += x[j] * x[j];
+      const r = Math.sqrt(s / Math.max(1, e - i)); rms.push(r); top = Math.max(top, r);
+    }
+    const th = Math.max(0.008, top * 0.08);
+    let a = rms.findIndex(r => r > th), b = rms.length - 1 - [...rms].reverse().findIndex(r => r > th);
+    if (a < 0 || top < 0.01) { status('That take was silent. Is the right microphone selected? Try again.'); return; }
+    const from = Math.max(0, a * win - Math.round(sr * 0.06)), to = Math.min(n, (b + 1) * win + Math.round(sr * 0.18));
+    const y = x.subarray(from, to);
+    let pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v));
+    const g = 0.89 / Math.max(pk, 1e-4);
+    const out = new DataView(new ArrayBuffer(44 + y.length * 2));
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); out.setUint32(4, 36 + y.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, sr, true); out.setUint32(28, sr * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    str(36, 'data'); out.setUint32(40, y.length * 2, true);
+    for (let i = 0; i < y.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, y[i] * g)) * 32767, true);
+    const r = await fetch('/voice-me?id=' + id, { method: 'POST', body: out.buffer }).catch(() => null);
+    if (!r || !r.ok) { status('Save failed. Is serve.js still running?'); return; }
+    mine.add(id);
+    render();
+    status('Saved (' + (y.length / sr).toFixed(1) + ' s). Playing it back as the show will… ↓ for the next line, SPACE to redo.');
+    play(id, true);
+  }
+
+  async function play(id, yours) {
+    Snd.ensure();
+    if (Snd.ctx.state === 'suspended') await Snd.ctx.resume();
+    if (yours && !mine.has(id)) return;
+    Voice.stop();
+    try {
+      const b = await fetch(yours ? 'voice/me/' + id + '.wav?v=' + Date.now() : 'voice/' + id + '.wav').then(r => r.arrayBuffer());
+      Voice.playBuffer(await Snd.ctx.decodeAudioData(b), yours);
+    } catch (e) { status('Couldn’t play that clip.'); }
+  }
+
+  async function drop(id) {
+    await fetch('/voice-me?id=' + id, { method: 'DELETE' }).catch(() => {});
+    mine.delete(id);
+    render();
+    status('Back to David for “' + VOICE_LINES[id] + '” (your take is kept in voice/me/.old).');
+  }
+
+  $('mic').onclick = enableMic;
+  $('todo').onchange = render;
+  $('list').addEventListener('click', e => {
+    const row = e.target.closest('.row'); if (!row) return;
+    sel = +row.dataset.i; mark();
+    const a = e.target.closest('button') && e.target.closest('button').dataset.a, id = shown[sel];
+    if (a === 'rec') { if (recId) stopRec(); else startRec(id); }
+    if (a === 'mine') play(id, true);
+    if (a === 'david') play(id, false);
+    if (a === 'drop') drop(id);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
+    const id = shown[sel];
+    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+      e.preventDefault(); if (recId) return;
+      sel = Math.max(0, Math.min(shown.length - 1, sel + (e.code === 'ArrowDown' ? 1 : -1))); mark(true);
+      status(mine.has(shown[sel]) ? 'Recorded. ENTER to hear it, SPACE to redo.' : 'SPACE to record this line.');
+    }
+    if (e.code === 'Space') { e.preventDefault(); if (recId) stopRec(); else if (id) startRec(id); }
+    if (e.code === 'Enter' && id) { e.preventDefault(); play(id, true); }
+    if (e.code === 'KeyD' && id) play(id, false);
+    if ((e.code === 'Delete' || e.code === 'Backspace') && id && mine.has(id) && !recId) { e.preventDefault(); drop(id); }
+  });
+  refresh();
+</script>
+</body>
+</html>
